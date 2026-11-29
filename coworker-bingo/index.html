@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>동료 찾기 빙고</title>
+<script type="application/json" id="block-record">
+{"kit": "v0.9", "ai": "Claude Opus 5.5 (Claude Code)", "tries": 1, "asked": "워크숍 아이스브레이킹 게임, 폰으로 참여, 깃허브에 올리고 블록에 배포", "notes": "기기끼리 실시간 연결 없이 각자 빙고를 채우고 결과만 선생님 화면으로 보냄. 동료 이름은 기기 안에만 두고 보내지 않음."}
+</script>
+<style>
+  :root {
+    --bg: #eef3f7; --paper: #fff; --line: #d3dbe2; --ink: #1d2833; --sub: #5d6a76;
+    --accent: #2f62c9; --accent-soft: #e4ecfb; --accent-line: #a9c0ee; --warn: #b4442f;
+    --cell: 80px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .app {
+    height: 100dvh; max-width: 960px; margin: 0 auto; padding: 10px 12px 12px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  h1 { font-size: 19px; margin: 0; flex: 1 1 auto; white-space: nowrap; }
+  .stats { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 15px; color: var(--sub); align-items: baseline; }
+  .stats b { color: var(--ink); font-size: 17px; font-variant-numeric: tabular-nums; }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; }
+  .btn {
+    font: inherit; font-size: 15px; min-height: 40px; padding: 7px 14px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; white-space: nowrap;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn:focus-visible, .cell:focus-visible, input:focus-visible { outline: 3px solid var(--accent-line); outline-offset: 1px; }
+  .wrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .board { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); gap: 6px; }
+  .cell {
+    font: inherit; position: relative; border: 1px solid var(--line); background: var(--paper); color: var(--ink);
+    border-radius: 6px; padding: 4px 5px; cursor: pointer; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    font-size: clamp(12px, calc(var(--cell) * 0.15), 19px); line-height: 1.3;
+    word-break: keep-all; overflow-wrap: anywhere;
+    transition: background-color .25s, border-color .25s;
+  }
+  .cell .q { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+  .cell.filled { background: var(--accent-soft); border-color: var(--accent-line); }
+  .cell.filled .q { color: var(--sub); font-size: .82em; -webkit-line-clamp: 2; }
+  .cell .name { font-weight: 700; color: var(--accent); font-size: 1.12em; margin-top: 3px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cell.line { border: 2px solid var(--accent); }
+  .cell.pop { animation: pop .32s ease-out; }
+  @keyframes pop { 0% { transform: scale(1); } 45% { transform: scale(1.07); } 100% { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .cell.pop { animation: none; } .cell { transition: none; } }
+
+  .sheet { position: fixed; inset: 0; background: rgba(20, 30, 40, .38); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+  .sheet.open { display: flex; }
+  .panel { background: var(--paper); border-radius: 10px; width: 100%; max-width: 420px; padding: 18px 18px 16px; max-height: 100%; overflow: auto; scrollbar-width: none; }
+  .panel::-webkit-scrollbar { display: none; }
+  .panel h2 { font-size: 15px; margin: 0 0 6px; color: var(--sub); font-weight: 600; }
+  .panel .big { font-size: 21px; font-weight: 700; line-height: 1.4; margin: 0 0 14px; word-break: keep-all; }
+  .panel input {
+    width: 100%; font: inherit; font-size: 18px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px;
+  }
+  .panel .msg { min-height: 20px; font-size: 14px; color: var(--warn); margin: 6px 0 4px; }
+  .panel .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+  .panel .row .spacer { flex: 1 1 auto; }
+  .result { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 16px; color: var(--sub); margin: 0 0 4px; }
+  .result b { color: var(--ink); font-size: 20px; font-variant-numeric: tabular-nums; }
+  .note { font-size: 14px; color: var(--sub); min-height: 20px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>동료 찾기 빙고</h1>
+    <div class="stats" aria-live="polite">
+      <span>빙고 <b id="sLines">0</b> / 3줄</span>
+      <span>칸 <b id="sFilled">0</b> / 16</span>
+      <span><b id="sTime">0:00</b></span>
+    </div>
+    <div class="tools">
+      <button class="btn primary" id="btnSend" type="button" hidden>보내기</button>
+      <button class="btn" id="btnNew" type="button">새 판</button>
+    </div>
+  </header>
+  <div class="wrap" id="wrap"><div class="board" id="board" role="grid" aria-label="빙고판"></div></div>
+</div>
+
+<div class="sheet" id="shEdit" role="dialog" aria-modal="true" aria-labelledby="edQ">
+  <div class="panel">
+    <h2>찾을 선생님</h2>
+    <p class="big" id="edQ"></p>
+    <input id="edName" type="text" maxlength="12" autocomplete="off" placeholder="이름" aria-label="이름">
+    <div class="msg" id="edMsg"></div>
+    <div class="row">
+      <button class="btn" id="edClear" type="button">지우기</button>
+      <span class="spacer"></span>
+      <button class="btn" id="edCancel" type="button">취소</button>
+      <button class="btn primary" id="edOk" type="button">적기</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="shMission" role="dialog" aria-modal="true" aria-labelledby="msText">
+  <div class="panel">
+    <h2 id="msTitle">빙고 1줄 · 깜짝 미션</h2>
+    <p class="big" id="msText"></p>
+    <div class="row"><button class="btn primary" id="msOk" type="button">했어요</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="shDone" role="dialog" aria-modal="true" aria-labelledby="dnTitle">
+  <div class="panel">
+    <p class="big" id="dnTitle">빙고 완성</p>
+    <div class="result">
+      <span>빙고 <b id="dnLines">3</b>줄</span>
+      <span>칸 <b id="dnFilled">0</b>개</span>
+      <span>걸린 시간 <b id="dnTime">0:00</b></span>
+    </div>
+    <div class="note" id="dnNote"></div>
+    <div class="row">
+      <button class="btn" id="dnMore" type="button">계속 채우기</button>
+      <button class="btn primary" id="dnSend" type="button" hidden>보내기</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="shNew" role="dialog" aria-modal="true" aria-labelledby="nwText">
+  <div class="panel">
+    <p class="big" id="nwText">새 판을 시작할까요?</p>
+    <div class="row">
+      <button class="btn" id="nwCancel" type="button">취소</button>
+      <button class="btn primary" id="nwOk" type="button">새 판</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var GOAL = 3;
+  var KEY = "coworker-bingo-v1";
+  var POOL = [
+    "올해 우리 학교에 처음 온",
+    "오늘 커피를 두 잔 넘게 마신",
+    "아침 6시 전에 일어나는",
+    "걸어서 출근하는",
+    "반려동물과 함께 사는",
+    "요즘 운동을 꾸준히 하는",
+    "태어난 달이 나와 같은",
+    "MBTI가 E로 시작하는",
+    "올해 새 업무를 맡은",
+    "AI로 수업 자료를 만들어 본",
+    "악기를 하나 연주할 수 있는",
+    "방학 여행 계획이 있는",
+    "매운 음식을 잘 먹는",
+    "왼손으로 글씨를 쓰는",
+    "한 달 안에 책을 다 읽은",
+    "고향이 다른 시·도인",
+    "요리를 즐겨 하는",
+    "등산을 좋아하는",
+    "노래방 애창곡이 있는",
+    "운전한 지 10년이 넘은",
+    "같은 학년을 3년 넘게 맡은",
+    "퇴근 뒤에 배우는 것이 있는",
+    "오늘 아침밥을 먹고 온",
+    "캠핑을 가 본",
+    "외국어를 하나 더 하는",
+    "한 달 안에 영화를 본",
+    "집에서 식물을 키우는",
+    "첫 발령 학교가 다른 지역인",
+    "좋아하는 급식 메뉴가 있는",
+    "올해 교과전담을 맡은"
+  ];
+  var MISSIONS = [
+    "방금 이름을 적은 선생님과 하이파이브",
+    "아직 인사 못 한 선생님께 먼저 인사하기",
+    "옆 선생님께 오늘 가장 좋았던 일 물어보기",
+    "가장 멀리 있는 선생님께 손 흔들기",
+    "이름을 적은 선생님께 칭찬 한마디 건네기",
+    "처음 이야기 나눈 선생님과 악수하기"
+  ];
+  var LINES = [
+    [0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11], [12, 13, 14, 15],
+    [0, 4, 8, 12], [1, 5, 9, 13], [2, 6, 10, 14], [3, 7, 11, 15],
+    [0, 5, 10, 15], [3, 6, 9, 12]
+  ];
+
+  var hasBlock = !!window.Block;
+  var inFrame = false;
+  try { inFrame = window.parent && window.parent !== window; } catch (e) { inFrame = true; }
+  var canSend = hasBlock || inFrame;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var board = $("board"), wrap = $("wrap");
+  var state = null;
+  var editing = -1;
+  var cells = [];
+
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function freshState() {
+    return {
+      v: 1,
+      cells: shuffle(POOL.slice()).slice(0, 16).map(function (q) { return { q: q, name: "" }; }),
+      startAt: 0, doneAt: 0, best: 0, missionNext: Math.floor(Math.random() * MISSIONS.length),
+      shownDone: false, sentAt: 0
+    };
+  }
+  function valid(s) {
+    return s && s.v === 1 && Array.isArray(s.cells) && s.cells.length === 16 &&
+      s.cells.every(function (c) { return c && typeof c.q === "string" && typeof c.name === "string"; });
+  }
+
+  function save() {
+    if (hasBlock) { try { window.Block.save(state); } catch (e) {} return; }
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  function load() {
+    if (hasBlock) {
+      try {
+        return Promise.resolve(window.Block.load()).then(function (s) { return valid(s) ? s : null; }, function () { return null; });
+      } catch (e) { return Promise.resolve(null); }
+    }
+    try { var s = JSON.parse(localStorage.getItem(KEY) || "null"); return Promise.resolve(valid(s) ? s : null); }
+    catch (e) { return Promise.resolve(null); }
+  }
+
+  function norm(s) { return String(s || "").replace(/\s+/g, "").toLowerCase(); }
+  function filledCount() { return state.cells.filter(function (c) { return c.name; }).length; }
+  function doneLines() {
+    return LINES.filter(function (L) { return L.every(function (i) { return state.cells[i].name; }); });
+  }
+  function elapsedMs() {
+    if (!state.startAt) return 0;
+    return (state.doneAt || Date.now()) - state.startAt;
+  }
+  function fmt(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    var m = Math.floor(s / 60); s = s % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function fmtKo(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    var m = Math.floor(s / 60); s = s % 60;
+    return (m ? m + "분 " : "") + s + "초";
+  }
+
+  function build() {
+    board.innerHTML = "";
+    cells = state.cells.map(function (c, i) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "cell"; b.setAttribute("role", "gridcell");
+      var q = document.createElement("span"); q.className = "q";
+      var n = document.createElement("span"); n.className = "name";
+      b.appendChild(q); b.appendChild(n);
+      b.addEventListener("click", function () { openEdit(i); });
+      board.appendChild(b);
+      return { el: b, q: q, n: n };
+    });
+    paint();
+  }
+
+  function paint(popIdx) {
+    var on = {};
+    doneLines().forEach(function (L) { L.forEach(function (i) { on[i] = true; }); });
+    state.cells.forEach(function (c, i) {
+      var v = cells[i];
+      v.q.textContent = c.q;
+      v.n.textContent = c.name;
+      v.n.hidden = !c.name;
+      v.el.classList.toggle("filled", !!c.name);
+      v.el.classList.toggle("line", !!on[i]);
+      v.el.setAttribute("aria-label", c.q + " 선생님" + (c.name ? ", " + c.name : ", 비어 있음"));
+    });
+    if (popIdx && popIdx.length) {
+      popIdx.forEach(function (i) {
+        var el = cells[i].el;
+        el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
+      });
+    }
+    stats();
+  }
+
+  function stats() {
+    $("sLines").textContent = doneLines().length;
+    $("sFilled").textContent = filledCount();
+    $("sTime").textContent = fmt(elapsedMs());
+    var b = $("btnSend");
+    b.hidden = !canSend || filledCount() === 0;
+  }
+
+  function fit() {
+    var w = wrap.clientWidth, h = wrap.clientHeight;
+    var bw = Math.max(200, Math.min(w, h)), bh = bw;
+    if (h > w) { bw = Math.max(200, w); bh = Math.max(200, Math.min(h, w * 1.45)); }
+    board.style.width = bw + "px";
+    board.style.height = bh + "px";
+    var cw = (bw - 18) / 4, ch = (bh - 18) / 4;
+    document.documentElement.style.setProperty("--cell", Math.min(cw * 1.12, ch) + "px");
+  }
+
+  function openSheet(id) { $(id).classList.add("open"); }
+  function closeSheet(id) { $(id).classList.remove("open"); }
+
+  function openEdit(i) {
+    editing = i;
+    var c = state.cells[i];
+    $("edQ").textContent = c.q + " 선생님";
+    $("edName").value = c.name;
+    $("edMsg").textContent = "";
+    $("edClear").hidden = !c.name;
+    openSheet("shEdit");
+    try { $("edName").focus(); } catch (e) {}
+    setTimeout(function () { try { if (document.activeElement !== $("edName")) $("edName").focus(); } catch (e) {} }, 60);
+  }
+
+  function commit(name) {
+    var i = editing;
+    if (i < 0) return;
+    name = String(name || "").trim().replace(/\s+/g, " ");
+    if (name) {
+      var key = norm(name);
+      var dup = state.cells.some(function (c, j) { return j !== i && c.name && norm(c.name) === key; });
+      if (dup) { $("edMsg").textContent = "이미 다른 칸에 적은 이름이에요."; return; }
+    }
+    var before = doneLines().length;
+    state.cells[i].name = name;
+    if (name && !state.startAt) state.startAt = Date.now();
+    var lines = doneLines();
+    var after = lines.length;
+    if (after >= GOAL && !state.doneAt) state.doneAt = Date.now();
+    if (after > state.best) state.best = after;
+    closeSheet("shEdit");
+    editing = -1;
+
+    var pop = [];
+    if (after > before) {
+      lines.forEach(function (L) { if (L.indexOf(i) >= 0) pop = pop.concat(L); });
+    } else if (name) {
+      pop = [i];
+    }
+    paint(pop);
+    save();
+
+    if (after > before) {
+      if (after >= GOAL && !state.shownDone) {
+        state.shownDone = true; save();
+        setTimeout(showDone, 380);
+      } else if (after < GOAL) {
+        setTimeout(function () { showMission(after); }, 380);
+      }
+    }
+  }
+
+  function showMission(n) {
+    $("msTitle").textContent = "빙고 " + n + "줄 · 깜짝 미션";
+    $("msText").textContent = MISSIONS[state.missionNext % MISSIONS.length];
+    state.missionNext = (state.missionNext + 1) % MISSIONS.length;
+    save();
+    openSheet("shMission");
+  }
+
+  function showDone() {
+    $("dnLines").textContent = doneLines().length;
+    $("dnFilled").textContent = filledCount();
+    $("dnTime").textContent = fmt(elapsedMs());
+    $("dnSend").hidden = !canSend;
+    $("dnSend").disabled = false;
+    $("dnSend").textContent = "보내기";
+    $("dnNote").textContent = state.sentAt ? "보냈어요" : "";
+    openSheet("shDone");
+  }
+
+  function resultData() {
+    var lines = doneLines().length;
+    var f = filledCount();
+    var ms = elapsedMs();
+    var values = [
+      { label: "빙고", value: lines, unit: "줄" },
+      { label: "찾은 동료", value: f, unit: "명" },
+      { label: "걸린 시간", value: fmtKo(ms) }
+    ];
+    var text = lines >= GOAL ? ("빙고 " + lines + "줄 완성, " + f + "명 찾음, " + fmtKo(ms)) : ("빙고 " + lines + "줄, " + f + "명 찾음");
+    return { values: values, text: text };
+  }
+
+  function send() {
+    var data = resultData();
+    var ok = false;
+    if (hasBlock) {
+      try { window.Block.send(data); ok = true; } catch (e) {}
+    } else if (inFrame) {
+      try { window.parent.postMessage({ block: 1, type: "response", data: data }, "*"); ok = true; } catch (e) {}
+    }
+    if (ok) { state.sentAt = Date.now(); save(); }
+    return ok;
+  }
+
+  $("edOk").addEventListener("click", function () { commit($("edName").value); });
+  $("edName").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); commit($("edName").value); }
+  });
+  $("edName").addEventListener("input", function () { $("edMsg").textContent = ""; });
+  $("edClear").addEventListener("click", function () { commit(""); });
+  $("edCancel").addEventListener("click", function () { closeSheet("shEdit"); editing = -1; });
+  $("msOk").addEventListener("click", function () { closeSheet("shMission"); });
+  $("dnMore").addEventListener("click", function () { closeSheet("shDone"); });
+  $("dnSend").addEventListener("click", function () {
+    var b = $("dnSend");
+    if (send()) { b.disabled = true; b.textContent = "보냄"; $("dnNote").textContent = "보냈어요"; }
+    else { $("dnNote").textContent = "보내지 못했어요"; }
+  });
+  $("btnSend").addEventListener("click", function () {
+    var b = $("btnSend");
+    if (send()) { b.textContent = "보냄"; setTimeout(function () { b.textContent = "보내기"; }, 1500); }
+  });
+  $("btnNew").addEventListener("click", function () { openSheet("shNew"); });
+  $("nwCancel").addEventListener("click", function () { closeSheet("shNew"); });
+  $("nwOk").addEventListener("click", function () {
+    closeSheet("shNew");
+    state = freshState(); save(); build();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    ["shEdit", "shMission", "shDone", "shNew"].forEach(closeSheet);
+    editing = -1;
+  });
+
+  if (typeof ResizeObserver === "function") new ResizeObserver(fit).observe(wrap);
+  window.addEventListener("resize", fit);
+  setInterval(function () { if (state && state.startAt && !state.doneAt) $("sTime").textContent = fmt(elapsedMs()); }, 1000);
+
+  load().then(function (s) {
+    state = s || freshState();
+    if (!s) save();
+    build();
+    fit();
+    if (hasBlock) { try { window.Block.ready(); } catch (e) {} }
+  });
+
+  window.__bingo = { get state() { return state; }, LINES: LINES, POOL: POOL };
+})();
+</script>
+</body>
+</html>
