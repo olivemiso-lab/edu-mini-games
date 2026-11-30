@@ -415,6 +415,17 @@ body::before{content:"";position:fixed;inset:0;background:url(data:image/webp;ba
   var QUIZ_NAME = "스피드 퀴즈", BY = "";
   try { var np = readParam("n"); if (np) QUIZ_NAME = clean(b64urlDecode(np), 20) || QUIZ_NAME; } catch (e) {}
   try { var bp = readParam("by"); if (bp) BY = clean(b64urlDecode(bp), 20); } catch (e) {}
+  // 미리 넣은 문제(블록에 파일로 올릴 판). build.py가 채운다. 링크(?q=)가 있으면 링크가 먼저.
+  var PRESET = null; /*PRESET*/
+  if (!custom && PRESET && PRESET.q) {
+    var ps = parseText(PRESET.q);
+    if (ps.list.length) {
+      custom = ps.list.slice(0, MAX_Q);
+      if (!readParam("n") && PRESET.n) QUIZ_NAME = clean(PRESET.n, 20);
+      if (!readParam("by") && PRESET.by) BY = clean(PRESET.by, 20);
+      if (!readParam("t") && PRESET.t >= 5 && PRESET.t <= 60) LIMIT = Math.round(PRESET.t);
+    }
+  }
   var QUESTIONS = custom || BASE;
   var setId = (function () {
     var s = LIMIT + QUIZ_NAME + JSON.stringify(QUESTIONS), h = 0;
