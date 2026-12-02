@@ -675,10 +675,10 @@
     });
   }
 
-  var MASK_N = 6, MIS_SEC = 7.5;
+  var MASK_N = 6, MIS_SEC = 12, CROSS = 7.5;
   function startMission() {
     var r = cv.getBoundingClientRect(), now = performance.now(), m = { t0: now, got: 0, ev: S.eventToday, masks: [], dusts: [], pops: [] };
-    for (var k = 0; k < MASK_N; k++) m.masks.push({ born: 0.2 + k * 0.85 + Math.random() * 0.3, y: 0.18 + Math.random() * 0.6, sp: 0.75 + Math.random() * 0.5, ph: Math.random() * 6, caught: false });
+    for (var k = 0; k < MASK_N; k++) m.masks.push({ born: 0.2 + k * 1.3 + Math.random() * 0.4, y: 0.2 + Math.random() * 0.55, sp: 0.85 + Math.random() * 0.3, ph: Math.random() * 6, caught: false });
     for (k = 0; k < 14; k++) m.dusts.push({ born: Math.random() * 6, y: 0.1 + Math.random() * 0.75, sp: 0.6 + Math.random() * 0.6, w: 1 + Math.random() * 0.9, front: k % 2 === 0, name: k % 3 ? "dust" : "wind" });
     S.mission = m; S.missionWant = false;
     var el = document.getElementById("mission");
@@ -688,10 +688,10 @@
   function maskPos(mk, now) {
     var r = cv.getBoundingClientRect(), t = (now - S.mission.t0) / 1000 - mk.born;
     if (t < 0) return null;
-    var w = Math.max(48, geo.tw * 0.62), span = r.width + w * 2;
-    var x = -w + t * mk.sp * span / 4.2, y = r.height * mk.y + Math.sin(t * 2.6 + mk.ph) * r.height * 0.05;
+    var w = Math.max(64, geo.tw * 0.85), span = r.width + w * 2;
+    var x = -w + t * mk.sp * span / CROSS, y = r.height * mk.y + Math.sin(t * 1.6 + mk.ph) * r.height * 0.03;
     if (x > r.width + w) return null;
-    return { x: x, y: y, w: w, rot: Math.sin(t * 3 + mk.ph) * 0.35 };
+    return { x: x, y: y, w: w, rot: Math.sin(t * 2 + mk.ph) * 0.2 };
   }
   function missionHud() {
     var m = S.mission; if (!m) return;
@@ -746,7 +746,7 @@
       if (mk.caught) return;
       var p = maskPos(mk, now); if (!p) return;
       var d = Math.hypot(p.x - x, p.y - y);
-      if (d < Math.max(30, p.w * 0.62) && d < bd) { bd = d; best = { mk: mk, p: p }; }
+      if (d < Math.max(48, p.w * 0.85) && d < bd) { bd = d; best = { mk: mk, p: p }; }
     });
     if (best) { best.mk.caught = true; S.mission.got++; S.mission.pops.push({ x: best.p.x, y: best.p.y, t: now }); }
   }
@@ -777,9 +777,10 @@
   function canBuild(i, j) { if (S.sel === "bulldoze") return !!S.grid[i][j]; if (S.sel === "ebus" && !nearRoad(i, j)) return false; return !S.grid[i][j] && S.money >= B[S.sel].cost; }
   cv.addEventListener("mousemove", function (e) { hover = pickCell(e); });
   cv.addEventListener("mouseleave", function () { hover = null; });
+  cv.addEventListener("pointerdown", function (e) { if (S.mission && S.started && !S.over) { e.preventDefault(); missionHit(e); } });
   cv.addEventListener("click", function (e) {
     if (!S.started || S.over) return;
-    if (S.mission) return missionHit(e);
+    if (S.mission) return;
     var c = pickCell(e); if (!c) return;
     var i = c[0], j = c[1], cur = S.grid[i][j], ts = tutStep();
     if (ts) {

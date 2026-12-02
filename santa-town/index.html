@@ -806,10 +806,10 @@
   }
 
   // ---------- 깜짝 미션: 눈보라 속 선물 잡기 ----------
-  var GIFT_N = 6, MIS_SEC = 7.5, GIFT_VAL = 15;
+  var GIFT_N = 6, MIS_SEC = 12, GIFT_VAL = 15, CROSS = 7.5;
   function startMission() {
     var now = performance.now(), m = { t0: now, got: 0, items: [], puffs: [], pops: [] };
-    for (var k = 0; k < GIFT_N; k++) m.items.push({ born: 0.2 + k * 0.85 + Math.random() * 0.3, y: 0.18 + Math.random() * 0.6, sp: 0.75 + Math.random() * 0.5, ph: Math.random() * 6, caught: false });
+    for (var k = 0; k < GIFT_N; k++) m.items.push({ born: 0.2 + k * 1.3 + Math.random() * 0.4, y: 0.2 + Math.random() * 0.55, sp: 0.85 + Math.random() * 0.3, ph: Math.random() * 6, caught: false });
     for (k = 0; k < 16; k++) m.puffs.push({ born: Math.random() * 6, y: 0.08 + Math.random() * 0.8, sp: 0.6 + Math.random() * 0.6, w: 0.7 + Math.random() * 0.9, front: k % 2 === 0 });
     S.mission = m; S.missionWant = false; Music.quiet(true);
     document.getElementById("mission").classList.add("show"); missionHud();
@@ -817,10 +817,10 @@
   function itemPos(it, now) {
     var r = cv.getBoundingClientRect(), t = (now - S.mission.t0) / 1000 - it.born;
     if (t < 0) return null;
-    var w = Math.max(48, geo.tw * 0.62), span = r.width + w * 2;
-    var x = -w + t * it.sp * span / 4.2, y = r.height * it.y + Math.sin(t * 2.6 + it.ph) * r.height * 0.05;
+    var w = Math.max(64, geo.tw * 0.85), span = r.width + w * 2;
+    var x = -w + t * it.sp * span / CROSS, y = r.height * it.y + Math.sin(t * 1.6 + it.ph) * r.height * 0.03;
     if (x > r.width + w) return null;
-    return { x: x, y: y, w: w, rot: Math.sin(t * 3 + it.ph) * 0.35 };
+    return { x: x, y: y, w: w, rot: Math.sin(t * 2 + it.ph) * 0.2 };
   }
   function missionHud() {
     var m = S.mission; if (!m) return;
@@ -872,7 +872,7 @@
       if (it.caught) return;
       var p = itemPos(it, now); if (!p) return;
       var d = Math.hypot(p.x - x, p.y - y);
-      if (d < Math.max(30, p.w * 0.62) && d < bd) { bd = d; best = { it: it, p: p }; }
+      if (d < Math.max(48, p.w * 0.85) && d < bd) { bd = d; best = { it: it, p: p }; }
     });
     if (best) { Music.sfx("gift"); best.it.caught = true; S.mission.got++; S.mission.pops.push({ x: best.p.x, y: best.p.y, t: now }); }
   }
@@ -945,8 +945,9 @@
     function start() {
       if (!on) return;
       if (!bgm) { bgm = new Audio(BGM_SRC); bgm.loop = true; bgm.volume = 0.5; }
+      if (!bgm.paused) return;
       var p = bgm.play();
-      if (p && p.catch) p.catch(function () { startBox(); });
+      if (p && p.then) p.then(function () { if (timer) { clearInterval(timer); timer = null; } }, function () { startBox(); });
       init(); if (ac && ac.state === "suspended") ac.resume();
     }
     function startBox() {
@@ -1002,9 +1003,14 @@
   function canBuild(i, j) { if (S.sel === "bulldoze") return !!S.grid[i][j]; if (S.sel === "stop" && !nearRoad(i, j)) return false; return !S.grid[i][j] && S.money >= price(S.sel); }
   cv.addEventListener("mousemove", function (e) { hover = pickCell(e); });
   cv.addEventListener("mouseleave", function () { hover = null; });
+  // 깜짝 미션은 누르는 순간 바로 잡혀요(움직이는 선물이라 손을 뗄 때까지 기다리지 않아요)
+  cv.addEventListener("pointerdown", function (e) { if (S.mission && S.started && !S.over) { e.preventDefault(); missionHit(e); } });
+  // 음악이 멈춰 있으면(블록 칸이 숨었다 보였거나 다른 탭을 다녀온 뒤) 화면을 누를 때 다시 틀어요
+  document.addEventListener("pointerdown", function () { if (S && S.started) Music.start(); }, true);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && S && S.started) Music.start(); });
   cv.addEventListener("click", function (e) {
     if (!S.started || S.over) return;
-    if (S.mission) return missionHit(e);
+    if (S.mission) return;
     var c = pickCell(e); if (!c) return;
     var i = c[0], j = c[1], cur = S.grid[i][j], ts = tutStep();
     if (ts) {
