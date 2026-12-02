@@ -953,16 +953,38 @@
         if (idx >= sg.notes.length) { idx = 0; beatPos = 0; song = (song + 1) % SONGS.length; tNext += spb; }
       }
     }
-    // 배경 음악: AI로 만든 오케스트라 캐롤(가사 없음). 소리를 못 내는 곳이면 오르골 연주로 바꿔요
-    var bgm = null, lastErr = "";
+    // 배경 음악: AI로 만든 오케스트라 캐롤(가사 없음). 종소리와 같은 웹 오디오 엔진으로 틀어요
+    // (어떤 컴퓨터는 audio 재생기로 튼 mp3가 '재생 중'인데 소리가 안 났어요)
+    var bgBuf = null, bgSrc = null, bgGain = null, decoding = false, lastErr = "", bgm = null;
+    function b64buf(src) {
+      var b64 = src.slice(src.indexOf(",") + 1), bin = atob(b64), n = bin.length, u = new Uint8Array(n);
+      for (var k = 0; k < n; k++) u[k] = bin.charCodeAt(k);
+      return u.buffer;
+    }
+    function playBuf() {
+      if (!on || !bgBuf || bgSrc) return;
+      if (!bgGain) { bgGain = ac.createGain(); bgGain.gain.value = 0.55; bgGain.connect(ac.destination); }
+      bgSrc = ac.createBufferSource(); bgSrc.buffer = bgBuf; bgSrc.loop = true; bgSrc.connect(bgGain); bgSrc.start(0);
+      if (timer) { clearInterval(timer); timer = null; }
+    }
+    function htmlAudio() {   // 웹 오디오로 못 풀면 예전 방식으로
+      if (!bgm) { bgm = new Audio(BGM_SRC); bgm.loop = true; bgm.volume = 0.5; }
+      if (bgm.paused) { var p = bgm.play(); if (p && p.catch) p.catch(function (e) { lastErr = (e && e.name) || "막힘"; }); }
+    }
     function start() {
       if (!on) return;
-      if (!bgm) { bgm = new Audio(BGM_SRC); bgm.loop = true; bgm.volume = 0.5; }
-      if (!bgm.paused) return;
-      var p;
-      try { p = bgm.play(); } catch (e) { lastErr = e.name; }
-      if (p && p.then) p.then(function () { lastErr = ""; if (timer) { clearInterval(timer); timer = null; } }, function (e) { lastErr = (e && e.name) || "막힘"; });
-      init(); if (ac && ac.state === "suspended") ac.resume();
+      if (!init()) { htmlAudio(); return; }
+      if (ac.state === "suspended") { var r = ac.resume(); if (r && r.catch) r.catch(function () {}); }
+      if (bgBuf) { playBuf(); return; }
+      if (bgm) { htmlAudio(); return; }
+      if (decoding) return;
+      decoding = true;
+      try {
+        var done = function (buf) { bgBuf = buf; decoding = false; playBuf(); };
+        var fail = function (e) { decoding = false; lastErr = "decode " + ((e && e.name) || ""); htmlAudio(); };
+        var pr = ac.decodeAudioData(b64buf(BGM_SRC), done, fail);
+        if (pr && pr.catch) pr.catch(function () {});
+      } catch (e) { decoding = false; lastErr = e.name; htmlAudio(); }
     }
     function startBox() {
       if (!on || !init()) return;
@@ -970,7 +992,12 @@
       if (timer) return;
       tNext = ac.currentTime + 0.1; timer = setInterval(schedule, 80);
     }
-    function stop() { if (bgm) bgm.pause(); if (timer) { clearInterval(timer); timer = null; } }
+    function stop() {
+      if (bgSrc) { try { bgSrc.stop(); } catch (e) {} bgSrc = null; }
+      if (bgm) bgm.pause();
+      if (timer) { clearInterval(timer); timer = null; }
+    }
+    function playing() { return (bgSrc && ac && ac.state === "running") || (bgm && !bgm.paused); }
     function sfx(kind) {
       if (!on || !init()) return;
       if (ac.state === "suspended") ac.resume();
@@ -985,10 +1012,11 @@
     return {
       start: start, sfx: sfx,
       // 켜져 있는데 막혀 멈춰 있으면, 누를 때 끄지 않고 바로 다시 틀어요
-      toggle: function () { if (on && bgm && bgm.paused) { start(); return on; } on = !on; if (on) start(); else stop(); return on; },
-      state: function () { return !on ? "off" : bgm && !bgm.paused ? "play" : "blocked"; },
+      // 켜져 있는데 멈춰 있으면, 누를 때 끄지 않고 바로 다시 틀어요
+      toggle: function () { if (on && !playing() && !decoding) { start(); return on; } on = !on; if (on) start(); else stop(); return on; },
+      state: function () { return !on ? "off" : playing() ? "play" : decoding ? "loading" : "blocked"; },
       err: function () { return lastErr; },
-      quiet: function (v) { if (bgm) bgm.volume = v ? 0.2 : 0.5; }
+      quiet: function (v) { if (bgGain) bgGain.gain.value = v ? 0.2 : 0.55; if (bgm) bgm.volume = v ? 0.2 : 0.5; }
     };
   })();
 
@@ -1197,7 +1225,7 @@
   musicBtn.addEventListener("click", function () { Music.toggle(); setTimeout(musicUi, 300); });
   function musicUi() {
     var st = Music.state();
-    musicBtn.textContent = st === "play" ? "음악 ♪" : st === "off" ? "음악 끔" : "음악 켜기 ▶";
+    musicBtn.textContent = st === "play" ? "음악 ♪" : st === "off" ? "음악 끔" : st === "loading" ? "음악 준비 중" : "음악 켜기 ▶";
     musicBtn.classList.toggle("on", st === "play");
     musicBtn.classList.toggle("need", st === "blocked" && S.started);
     musicBtn.title = st === "blocked" ? "음악이 멈춰 있어요" + (Music.err() ? " (" + Music.err() + ")" : "") + ". 누르면 다시 틀어요" : "캐롤 음악 켜기/끄기";
@@ -1335,7 +1363,7 @@
   window.__santa = { cell: function (i, j) { var c = cellTop(i, j), r = cv.getBoundingClientRect(); return [r.left + c.x, r.top + c.y + geo.th / 2]; },
     state: function () { return S; }, day: function () { for (var k = 0; k < TICKS && !S.over; k++) tickOnce(); }, problems: problems, parts: parts, totals: totals,
     fresh: function () { S = fresh(); S.sev = problems(); return S; }, end: end, showEnd: showEnd, act: function (k) { S.acts[k] = 6; }, setRng: function (f) { rng = f; },
-    cover: busCover, mission: function () { startMission(); }, council: openCouncil, choose: chooseCouncil, P: P, COUNCIL: COUNCIL,
+    cover: busCover, music: function () { return Music.state() + "|" + Music.err(); }, mission: function () { startMission(); }, council: openCouncil, choose: chooseCouncil, P: P, COUNCIL: COUNCIL,
     itemHit: function (k) { var p = itemPos(S.mission.items[k], performance.now()); if (!p) return null; var r = cv.getBoundingClientRect(); return [r.left + p.x, r.top + p.y]; } };
 
   S = fresh(); S.sev = problems();
