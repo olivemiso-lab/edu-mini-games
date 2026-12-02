@@ -311,6 +311,7 @@
   .opt b { font-size: 16px; }
   .opt span { font-size: 13px; color: var(--sub); }
   .opt .vote { font-style: normal; font-size: 12px; color: #1f6f5c; font-weight: 700; }
+  .btn.need { background: #b8321f; color: #fff; border-color: #b8321f; font-weight: 800; animation: pulse 1s infinite; }
   .clist { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
   .hero .sky.night { background: linear-gradient(#1d2b5a, #3d4f8c 70%, #6c7fb8); }
   .board { transition: background-color 1s; }
@@ -953,13 +954,14 @@
       }
     }
     // 배경 음악: AI로 만든 오케스트라 캐롤(가사 없음). 소리를 못 내는 곳이면 오르골 연주로 바꿔요
-    var bgm = null;
+    var bgm = null, lastErr = "";
     function start() {
       if (!on) return;
       if (!bgm) { bgm = new Audio(BGM_SRC); bgm.loop = true; bgm.volume = 0.5; }
       if (!bgm.paused) return;
-      var p = bgm.play();
-      if (p && p.then) p.then(function () { if (timer) { clearInterval(timer); timer = null; } }, function () { startBox(); });
+      var p;
+      try { p = bgm.play(); } catch (e) { lastErr = e.name; }
+      if (p && p.then) p.then(function () { lastErr = ""; if (timer) { clearInterval(timer); timer = null; } }, function (e) { lastErr = (e && e.name) || "막힘"; });
       init(); if (ac && ac.state === "suspended") ac.resume();
     }
     function startBox() {
@@ -982,7 +984,10 @@
     }
     return {
       start: start, sfx: sfx,
-      toggle: function () { on = !on; if (on) start(); else stop(); return on; },
+      // 켜져 있는데 막혀 멈춰 있으면, 누를 때 끄지 않고 바로 다시 틀어요
+      toggle: function () { if (on && bgm && bgm.paused) { start(); return on; } on = !on; if (on) start(); else stop(); return on; },
+      state: function () { return !on ? "off" : bgm && !bgm.paused ? "play" : "blocked"; },
+      err: function () { return lastErr; },
       quiet: function (v) { if (bgm) bgm.volume = v ? 0.2 : 0.5; }
     };
   })();
@@ -1018,7 +1023,7 @@
   // 깜짝 미션은 누르는 순간 바로 잡혀요(움직이는 선물이라 손을 뗄 때까지 기다리지 않아요)
   cv.addEventListener("pointerdown", function (e) { if (S.mission && S.started && !S.over) { e.preventDefault(); missionHit(e); } });
   // 음악이 멈춰 있으면(블록 칸이 숨었다 보였거나 다른 탭을 다녀온 뒤) 화면을 누를 때 다시 틀어요
-  document.addEventListener("pointerdown", function () { if (S && S.started) Music.start(); }, true);
+  document.addEventListener("pointerdown", function (e) { if (e.target && e.target.closest && e.target.closest("#musicBtn")) return; if (S && S.started) Music.start(); }, true);
   document.addEventListener("visibilitychange", function () { if (!document.hidden && S && S.started) Music.start(); });
   // 블록 칸: 칸이 숨으면 블록이 소리를 멈추고, 다시 보이면 알려 줘요 → 그때 음악을 다시 틀어요
   window.addEventListener("message", function (e) {
@@ -1187,8 +1192,18 @@
   document.getElementById("pause").addEventListener("click", function () { if (S.mission) endMission(); S.paused = !S.paused; this.textContent = S.paused ? "계속" : "멈춤"; this.classList.toggle("on", S.paused); });
   document.getElementById("fast").addEventListener("click", function () { S.fast = !S.fast; this.classList.toggle("on", S.fast); });
   document.querySelectorAll("[data-sp]").forEach(function (el) { el.src = SP[el.getAttribute("data-sp")].src; });
-  document.getElementById("startBtn").addEventListener("click", function () { document.getElementById("intro").classList.remove("show"); S.started = true; startTut(); Music.start(); });
-  document.getElementById("musicBtn").addEventListener("click", function () { var o = Music.toggle(); this.textContent = o ? "음악 ♪" : "음악 끔"; this.classList.toggle("on", o); });
+  document.getElementById("startBtn").addEventListener("click", function () { document.getElementById("intro").classList.remove("show"); S.started = true; S.startedAt = performance.now(); startTut(); Music.start(); });
+  var musicBtn = document.getElementById("musicBtn"), musicWarned = false;
+  musicBtn.addEventListener("click", function () { Music.toggle(); setTimeout(musicUi, 300); });
+  function musicUi() {
+    var st = Music.state();
+    musicBtn.textContent = st === "play" ? "음악 ♪" : st === "off" ? "음악 끔" : "음악 켜기 ▶";
+    musicBtn.classList.toggle("on", st === "play");
+    musicBtn.classList.toggle("need", st === "blocked" && S.started);
+    musicBtn.title = st === "blocked" ? "음악이 멈춰 있어요" + (Music.err() ? " (" + Music.err() + ")" : "") + ". 누르면 다시 틀어요" : "캐롤 음악 켜기/끄기";
+    if (st === "blocked" && S.started && !musicWarned && performance.now() - (S.startedAt || 0) > 2500) { musicWarned = true; toast("음악이 막혔어요. 위 [음악 켜기 ▶]를 눌러 주세요"); }
+  }
+  setInterval(musicUi, 700);
 
   // ---------- 끝 ----------
   function end() {
