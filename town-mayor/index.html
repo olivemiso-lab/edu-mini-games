@@ -192,6 +192,37 @@
     .main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(150px, 38%); }
     .tool { width: 80px; }
   }
+  /* 블록 칸처럼 낮은 화면(높이 480 아래): 게임판이 가려지지 않게 위·아래를 줄이고 목소리 칸은 오른쪽 좁은 줄로 */
+  @media (max-height: 480px) and (min-width: 520px) {
+    .app { padding: 3px; gap: 3px; }
+    .top { flex-wrap: nowrap; padding: 2px 4px; gap: 4px; }
+    .top h1, .goalrow { display: none; }
+    .box { min-width: 0; flex: 1 1 0; padding: 1px 6px; gap: 0; }
+    .box.ok, .box.over { padding: 0 5px; }
+    .box small { font-size: 12px; }
+    .box .v { font-size: 14px; }
+    .box .v em { font-size: 12px; font-weight: 400; }
+    .box .bar { height: 4px; }
+    .ctrl { margin-left: 0; gap: 3px; }
+    .ctrl .btn { padding: 3px 6px; font-size: 12px; }
+    .main { grid-template-columns: minmax(0, 1fr) 200px; grid-template-rows: minmax(0, 1fr); gap: 3px; }
+    .side-in { padding: 6px 8px; }
+    .tools { padding: 3px; gap: 3px; }
+    .tool { width: 72px; padding: 1px 0 2px; }
+    .tool span, .act span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .act { min-width: 0; padding: 3px 1px 4px; }
+    .h2 .hint { display: none; }
+    .tool.on { padding: 0 0 1px; }
+    .tool img { width: 30px; height: 22px; }
+    .tool em { display: none; }
+    .tut { top: 4px; padding: 4px 8px; gap: 6px; }
+    .tut img { width: 30px; }
+    .tut p { font-size: 13px; }
+    .acts { grid-template-columns: repeat(3, 1fr); gap: 3px; }
+    .act img { width: 24px; height: 24px; }
+    .act span { font-size: 12px; white-space: nowrap; }
+    .alert, .mission { transform: translateX(-50%) scale(.85); }
+  }
 </style>
 </head>
 <body>
