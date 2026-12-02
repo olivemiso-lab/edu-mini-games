@@ -808,7 +808,9 @@
   function drawFinale(r) {
     var k = clamp((performance.now() - S.finale) / 4200, 0, 1);
     var x = -r.width * 0.2 + k * r.width * 1.4, y = r.height * (0.85 - k * 0.75);
-    drawFloat("sleigh", x, y, Math.min(r.width * 0.32, geo.tw * 3));
+    // 썰매 그림은 순록이 왼쪽을 보고 있어서, 오른쪽 위로 날아갈 땐 좌우를 뒤집어 그려요(순록이 앞장서게)
+    var sw = Math.min(r.width * 0.32, geo.tw * 3), sh = SP.sleigh.h * sw / SP.sleigh.w, tilt = -0.18;
+    if (IMG.sleigh.complete) { ctx.save(); ctx.translate(x, y - sh / 2); ctx.rotate(tilt); ctx.scale(-1, 1); ctx.drawImage(IMG.sleigh, -sw / 2, -sh / 2, sw, sh); ctx.restore(); }
     ctx.font = "900 " + Math.round(geo.tw * 0.42) + "px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(20,30,70,.6)"; ctx.lineWidth = 5;
     var msg = S.gifts >= GOAL_GIFT ? "메리 크리스마스! 썰매 출발!" : "선물이 조금 모자라지만, 썰매 출발!";
     ctx.strokeText(msg, r.width / 2, r.height * 0.5); ctx.fillText(msg, r.width / 2, r.height * 0.5);
