@@ -1099,5 +1099,76 @@
   resize(); drawSide(); drawTools(); loop();
 })();
 </script>
+<style>
+  .tools-wrap { position: relative; min-width: 0; }
+  .tools-wrap .tools { scroll-behavior: smooth; }
+  .tnav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 30px; height: calc(100% - 8px); border: 1px solid var(--line); border-radius: 6px; background: rgba(255,255,255,.96); font-size: 16px; font-weight: 800; color: var(--ink); cursor: pointer; display: none; padding: 0; }
+  .tnav.l { left: 3px; } .tnav.r { right: 3px; }
+  .tnav.show { display: block; }
+</style>
+<script>
+/* 아래 카드 줄: 스크롤바가 숨어 있어 마우스로 옆으로 못 넘기던 것 → 양 끝 ◀ ▶ 단추와 마우스 휠로 넘기기 */
+(function () {
+  var t = document.getElementById("tools"); if (!t) return;
+  var w = document.createElement("div"); w.className = "tools-wrap";
+  t.parentNode.insertBefore(w, t); w.appendChild(t);
+  var L = document.createElement("button"), R = document.createElement("button");
+  L.className = "tnav l"; R.className = "tnav r"; L.textContent = "◀"; R.textContent = "▶"; L.type = R.type = "button";
+  L.setAttribute("aria-label", "카드 왼쪽으로"); R.setAttribute("aria-label", "카드 오른쪽으로");
+  w.appendChild(L); w.appendChild(R);
+  function upd() {
+    var max = t.scrollWidth - t.clientWidth;
+    L.classList.toggle("show", t.scrollLeft > 4);
+    R.classList.toggle("show", t.scrollLeft < max - 4);
+  }
+  function step() { return Math.max(160, t.clientWidth * 0.7); }
+  L.addEventListener("click", function () { t.scrollLeft -= step(); });
+  R.addEventListener("click", function () { t.scrollLeft += step(); });
+  t.addEventListener("scroll", upd);
+  t.addEventListener("wheel", function (e) {
+    if (t.scrollWidth <= t.clientWidth) return;
+    var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (!d) return; e.preventDefault(); t.style.scrollBehavior = "auto"; t.scrollLeft += d; t.style.scrollBehavior = "";
+  }, { passive: false });
+  window.addEventListener("resize", upd);
+  if (window.ResizeObserver) new ResizeObserver(upd).observe(t);
+  if (window.MutationObserver) new MutationObserver(function () { setTimeout(upd, 0); }).observe(t, { childList: true });
+  setInterval(upd, 1000); upd();
+})();
+</script>
+<style>
+  .bignote { display: none; margin: 8px 0 0; padding: 7px 10px; border: 1px solid var(--gold); border-radius: 8px; background: #fffaf0; font-size: 14px; font-weight: 700; color: var(--ink); }
+  .bignote.show { display: block; }
+  #bigStart { display: none; }
+  #bigStart.show { display: inline-block; }
+  #intro .row .btn.plain { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+</style>
+<script>
+/* 블록 칸처럼 화면이 작을 때: 첫 화면에 '크게 보기' 안내와 [크게 보고 시작하기] 단추 */
+(function () {
+  var de = document.documentElement, intro = document.getElementById("intro"), start = document.getElementById("startBtn");
+  if (!intro || !start) return;
+  var can = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  var note = document.createElement("p"); note.className = "bignote";
+  note.textContent = can ? "화면이 작아요. 오른쪽 위 [크게 보기]를 누르면 게임판이 커져요." : "화면이 작아요. 창을 크게 하면 게임판이 커져요.";
+  var row = start.parentNode; row.parentNode.insertBefore(note, row);
+  var big = document.createElement("button"); big.id = "bigStart"; big.className = "primary"; big.type = "button"; big.textContent = "크게 보고 시작하기";
+  row.insertBefore(big, start);
+  big.addEventListener("click", function () {
+    try { var p = (de.requestFullscreen || de.webkitRequestFullscreen).call(de); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+    setTimeout(function () { start.click(); }, 150);
+  });
+  function full() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function upd() {
+    var small = (innerHeight < 560 || innerWidth < 900) && !full();
+    note.classList.toggle("show", small);
+    var b = small && can; big.classList.toggle("show", b);
+    start.textContent = b ? "이대로 시작" : "시작하기";
+    start.classList.toggle("btn", b); start.classList.toggle("plain", b);
+  }
+  addEventListener("resize", upd); document.addEventListener("fullscreenchange", upd); document.addEventListener("webkitfullscreenchange", upd);
+  upd();
+})();
+</script>
 </body>
 </html>
