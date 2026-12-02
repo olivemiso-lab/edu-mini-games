@@ -1385,8 +1385,9 @@
   var big = document.createElement("button"); big.id = "bigStart"; big.className = "primary"; big.type = "button"; big.textContent = "크게 보고 시작하기";
   row.insertBefore(big, start);
   big.addEventListener("click", function () {
+    // 시작(음악 틀기)을 먼저 해야 해요: 누른 순간이 지나면 브라우저가 음악을 막아요
+    start.click();
     try { var p = (de.requestFullscreen || de.webkitRequestFullscreen).call(de); if (p && p.catch) p.catch(function () {}); } catch (e) {}
-    setTimeout(function () { start.click(); }, 150);
   });
   function full() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
   function upd() {
